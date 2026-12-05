@@ -178,7 +178,7 @@ import { Launchpad, launchpadVisible, type LaunchpadAction } from './Launchpad.j
 import { resolveLaunchpadActions } from '../components/launchpadActions.js'
 import { Onboarding } from './Onboarding.js'
 import { appendHistory } from '../history.js'
-import { isBootSafeCommand, isHiddenCommandName, isLocalCommandName, isUnavailableLocalCommand, parseCommandName } from '../commands.js'
+import { commandCompletionAt, commandPathResolver, isBootSafeCommand, isHiddenCommandName, isLocalCommandName, isUnavailableLocalCommand, parseCommandName } from '../commands.js'
 import { extendTrajectory, projectWave, type TrajBuild } from '../dsh-adapter/trajectory/index.js'
 import { miniWakeWidth } from '../components/trajectory/MiniWake.js'
 import { readTrajectorySeen, writeTrajectorySeen } from '../trajectoryPrefs.js'
@@ -1052,6 +1052,17 @@ export function Chat({
    * 落地页分支——不然整屏 early-return 把 overlay 吞了，"点了没反应"。
    */
   const launchpadOverlayUp = launchpadShown && LAUNCHPAD_OVERLAY_KINDS.has(overlay.kind)
+  // The launchpad input shares the chat composer's command-run contract: a `/`
+  // opened by whitespace (or at the line start) gets the same candidates, and
+  // Tab/Enter splice only that run. A bare `/` still owns the whole query and
+  // executes; a run inside a sentence only completes.
+  const launchpadCommandSite = launchpadShown && !launchpadOverlayUp
+    ? commandCompletionAt(
+        launchpadDraft,
+        Math.min(launchpadCaret, launchpadDraft.length),
+        commandPathResolver(input => channel.commandCompletions(input)),
+      )
+    : undefined
   /**
    * 渲染在**覆盖层**（而不是整屏 early-return）的那几个命令。
    *
@@ -7021,10 +7032,11 @@ export function Chat({
         }
         permission={launchpadPermission}
         commands={
-          launchpadOverlayUp || !launchpadDraft.startsWith('/')
+          launchpadCommandSite === undefined
             ? undefined
-            : channel.commandCompletions(launchpadDraft)
+            : channel.commandCompletions(launchpadCommandSite.input)
         }
+        commandSite={launchpadCommandSite}
         onCommandPick={submitLaunchpad}
         cwd={channel.displayCwd}
         branch={channel.gitBranch}

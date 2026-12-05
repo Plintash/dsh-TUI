@@ -485,6 +485,39 @@ const heroIdentical = (before: readonly string[], after: readonly string[]): boo
   }
 }
 
+// Paragraph completion must traverse real Chat wiring, not fixture-supplied rows.
+for (const fullscreen of [false, true]) {
+  for (const columns of [50, 100]) {
+    const chat = await mountChat({ launchpadOnBoot: true, columns }, {}, { fullscreen })
+    try {
+      await chat.type('请看看 /')
+      check(`paragraph ${fullscreen}/${columns}: slash after a space shows candidates`,
+        await settled(() => chat.screen().includes('compact')), chat.screen())
+      await chat.type('comp')
+      await chat.send('\t')
+      check(`paragraph ${fullscreen}/${columns}: Tab preserves prose`,
+        await settled(() => chat.screen().includes('请看看 /compact')) && chat.calls.length === 0,
+        chat.screen())
+      await chat.send('\x15')
+      await chat.type('请看看 /comp')
+      await chat.send('\r')
+      check(`paragraph ${fullscreen}/${columns}: Enter completes without executing`,
+        await settled(() => chat.screen().includes('请看看 /compact')) && chat.calls.length === 0,
+        JSON.stringify(chat.calls))
+      await chat.send('\x15')
+      await chat.type('请看看/comp')
+      check(`paragraph ${fullscreen}/${columns}: CJK prose without space opens candidates`,
+        await settled(() => chat.screen().includes('compact')), chat.screen())
+      await chat.send('\x15')
+      await chat.type('foo/comp')
+      check(`paragraph ${fullscreen}/${columns}: path slash does not open candidates`,
+        !chat.screen().includes('compact'), chat.screen())
+    } finally {
+      await chat.unmount()
+    }
+  }
+}
+
 // ── A. /setup 打开向导 ─────────────────────────────────────────────────────
 {
   const chat = await mountChat({ launchpadOnBoot: true })

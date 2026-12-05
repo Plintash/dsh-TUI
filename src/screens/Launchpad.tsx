@@ -5,7 +5,7 @@ import { Box, Text, useInput, useTerminalSize, useNativeCursor } from '../ui.js'
 import { SearchBox } from '../components/SearchBox.js'
 import { OverlayAbove } from '../components/OverlayAbove.js'
 import { CommandSuggestions } from '../components/CommandSuggestions.js'
-import type { CommandCompletion } from '../commands.js'
+import type { CommandCompletion, CommandCompletionSite } from '../commands.js'
 import { LogoV2 } from '../components/LogoV2.js'
 import type { Brand } from '../branding.js'
 import { resolveLaunchpadLayout, type LaunchpadLayout } from '../components/launchpadLayout.js'
@@ -430,6 +430,7 @@ export function Launchpad({
   preset,
   permission,
   commands,
+  commandSite,
   onCommandPick,
   clipboardReader = readClipboard,
   imageComposer,
@@ -526,6 +527,12 @@ export function Launchpad({
    */
   commands?: readonly CommandCompletion[] | undefined
   /**
+   * The `/…` run Chat's `commandCompletionAt` found under the caret. Undefined
+   * = no run. A run that covers the whole query executes on Enter/click; one
+   * embedded after prose only completes, so the sentence survives.
+   */
+  commandSite?: CommandCompletionSite | undefined
+  /**
    * 补全面板选中一条（Enter/点击）时交给 Chat 的**完整命令行**
    * （如 /setup）。普通命令经 runCommand 执行，模型路由技能作为消息
    * 提交；拒绝时返回提示并保留草稿。
@@ -594,10 +601,19 @@ export function Launchpad({
   // （query 变了）面板自然回来，与 PromptInput 的补全行为同源。
   const [paletteIndex, setPaletteIndex] = React.useState(0)
   const [paletteDismissedFor, setPaletteDismissedFor] = React.useState('')
-  const paletteInput = query
-  const paletteCommands = commands !== undefined && query.startsWith('/') && query !== paletteDismissedFor
+  // Chat passes the run under the caret (the same `commandCompletionAt` the
+  // chat composer uses), so a `/` after prose opens here too. The fallback
+  // keeps the historical whole-query `/` behavior for isolated fixtures.
+  const paletteSite = commandSite ?? (query.startsWith('/')
+    ? { start: 0, end: query.length, input: query }
+    : undefined)
+  const paletteInput = paletteSite?.input ?? query
+  const paletteCommands = commands !== undefined && paletteSite !== undefined && paletteInput !== paletteDismissedFor
     ? commands
     : []
+  const paletteOwnsDraft = paletteSite !== undefined
+    && paletteSite.start === 0
+    && paletteSite.end === query.length
   const paletteOpen = inputFocused && paletteCommands.length > 0 && onCommandPick !== undefined
   const paletteSelectedIndex = Math.min(paletteIndex, Math.max(0, paletteCommands.length - 1))
   const paletteSelected = paletteCommands[paletteSelectedIndex]
@@ -609,6 +625,18 @@ export function Launchpad({
     const notice = onCommandPick?.(queryRef.current === query ? commandLine : queryRef.current)
     if (typeof notice === 'string') showPasteNotice(notice)
     else pasteRevisionRef.current += 1
+  }
+
+  /** Splice the selected row into its run, leaving the surrounding sentence. */
+  const completeCommand = (command: CommandCompletion | undefined): void => {
+    if (command === undefined || paletteSite === undefined) return
+    // Edits earlier in the same stdin batch update the mirror before props and
+    // completion rows can render again. A stale row must not replace them.
+    if (queryRef.current !== query) return
+    const replacement = command.replacement
+    const next = query.slice(0, paletteSite.start) + replacement + query.slice(paletteSite.end)
+    setPaletteIndex(0)
+    changeQuery(next, paletteSite.start + replacement.length)
   }
 
   // ── Tips 轮换（第六版设计 2）─────────────────────────────────────────────
@@ -982,21 +1010,20 @@ export function Launchpad({
         return
       }
       if (key.tab) {
-        if (!key.shift && query === paletteInput) {
-          const replacement = paletteSelected.replacement
-          setPaletteIndex(0)
-          changeQuery(replacement, replacement.length)
-        }
+        if (!key.shift) completeCommand(paletteSelected)
         event.stopImmediatePropagation()
         return
       }
       if (isPlainReturn(key)) {
-        pickCommand(paletteSelected.commandLine)
+        // Only a run that owns the whole query executes; an embedded run
+        // completes first so Enter never throws the sentence away.
+        if (paletteOwnsDraft) pickCommand(paletteSelected.commandLine)
+        else completeCommand(paletteSelected)
         event.stopImmediatePropagation()
         return
       }
       if (key.escape) {
-        setPaletteDismissedFor(query)
+        setPaletteDismissedFor(paletteInput)
         event.stopImmediatePropagation()
         return
       }
@@ -1253,12 +1280,12 @@ export function Launchpad({
                   commands={paletteCommands}
                   selectedIndex={paletteSelectedIndex}
                   columns={cardWidth}
-                  query={query}
+                  query={paletteInput}
                   onPick={(index) => {
                     const command = paletteCommands[index]
-                    if (command !== undefined) {
-                      pickCommand(command.commandLine)
-                    }
+                    if (command === undefined) return
+                    if (paletteOwnsDraft) pickCommand(command.commandLine)
+                    else completeCommand(command)
                   }}
                 />
               </Box>

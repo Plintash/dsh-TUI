@@ -75,6 +75,7 @@ const [
   { t },
   { TooltipLayer, getTooltipSnapshot },
   { applyCompanionSkin },
+  { commandCompletionAt, commandPathResolver, completeCommands },
 ] = await Promise.all([
   import('../src/ui.js'),
   import('../src/screens/Launchpad.js'),
@@ -87,6 +88,7 @@ const [
   ),
   import('../src/components/Tooltip.js'),
   import('../src/tuiDisplayPrefs.js'),
+  import('../src/commands.js'),
 ])
 // 本脚本锁的是落地页版面/阶梯契约（WHALE_ART_ROWS=13 那套预算）：吉祥物
 // 皮肤用 store 钉在 'whale'，避免默认 deepy 把立绘换成 15 行字母格宠物
@@ -278,6 +280,21 @@ async function openLaunchpad(events: Ev[], options: OpenOptions = {}) {
     const [query, setQuery] = React.useState(options.query ?? '')
     const [caret, setCaret] = React.useState(options.caret ?? (options.query ?? '').length)
     const [focus, setFocus] = React.useState(-1)
+    // Production Chat computes the run with `commandCompletionAt`; mirror it so
+    // the fixture exercises the same trigger (whitespace before `/`, no prose
+    // run without it).
+    const commandSite = React.useMemo(() => {
+      if (options.commands === undefined) return undefined
+      // The fixture's synthetic rows are not a resolvable root catalog, so a
+      // query that starts with `/` keeps the historical whole-query run; the
+      // mid-sentence cases below use the same site lookup production Chat does.
+      if (query.startsWith('/')) return { start: 0, end: query.length, input: query }
+      return commandCompletionAt(
+        query,
+        caret,
+        commandPathResolver(input => completeCommands(input, options.commands!)),
+      )
+    }, [query, caret])
     const page = (
       <Launchpad
         query={query}
@@ -313,6 +330,7 @@ async function openLaunchpad(events: Ev[], options: OpenOptions = {}) {
         preset={paramFixture.preset}
         permission={paramFixture.permission}
         commands={options.commands}
+        commandSite={commandSite}
         onCommandPick={(commandLine) => { events.push({ type: 'command', value: commandLine }) }}
         tipRotateMs={options.tipRotateMs}
         kernels={options.kernels}
@@ -718,6 +736,7 @@ for (const brand of ['claude', 'codex'] as const) {
     rowBefore !== '' && rowBefore === rowAfter, JSON.stringify([rowBefore, rowAfter]))
   s.close()
 }
+
 
 // ── B. 输入 ─────────────────────────────────────────────────────────────────
 {
@@ -2427,6 +2446,47 @@ for (const [fullscreen, columns] of [[false, 100], [false, 50], [true, 100]] as 
     last(ev, 'command')?.value === '/setup' && last(ev, 'blank') === undefined,
     JSON.stringify(ev.slice(-2)))
   s.close()
+}
+
+{
+  // A `/` opened by whitespace inside a sentence gets the same palette; Tab /
+  // Enter splice only that run and keep the prose.
+  const commands = [
+    { name: 'setup', description: 'Re-run the first-run guide', commandLine: '/setup', replacement: '/setup ' },
+    { name: 'help', description: 'Show shortcuts', commandLine: '/help', replacement: '/help ' },
+  ]
+  const ev: Ev[] = []
+  const s = await openLaunchpad(ev, { query: '请看看 /', commands })
+  check('K10 段落中空格后的 / 也弹命令面板',
+    await settled(() => s.screen().includes('setup') && s.screen().includes('help')),
+    s.screen().slice(0, 160))
+  await s.send('\t')
+  check('K11 Tab 只替换命令段，正文保留',
+    last(ev, 'query')?.value === '请看看 /setup ' && last(ev, 'command') === undefined,
+    JSON.stringify(ev.slice(-2)))
+  s.close()
+
+  const ev2: Ev[] = []
+  const s2 = await openLaunchpad(ev2, { query: '请看看 /', commands })
+  await s2.send('\r')
+  check('K12 段落中的 Enter 只补全，不执行命令',
+    last(ev2, 'command') === undefined && last(ev2, 'query')?.value === '请看看 /setup ',
+    JSON.stringify(ev2.slice(-2)))
+  s2.close()
+
+  const ev3: Ev[] = []
+  const s3 = await openLaunchpad(ev3, { query: '请看看/', commands })
+  check('K13 中文紧贴 / 也弹命令面板',
+    await settled(() => s3.screen().includes('setup') && s3.screen().includes('help')),
+    s3.screen().slice(0, 160))
+  s3.close()
+
+  const ev4: Ev[] = []
+  const s4 = await openLaunchpad(ev4, { query: 'foo/', commands })
+  check('K14 路径中的 / 不弹命令面板',
+    !s4.screen().includes('setup') && !s4.screen().includes('help'),
+    s4.screen().slice(0, 160))
+  s4.close()
 }
 
 // ── K9. 面板卡片几何（浮层宽度契约）────────────────────────────────────────
