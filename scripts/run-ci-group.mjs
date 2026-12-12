@@ -314,6 +314,9 @@ const GROUPS = {
 // + 整屏重绘（流式下可感知为"强拖+闪烁"）；且滚上再滚回仍须正常（着陆
 // 格放行、at-bottom re-pin 恢复 sticky）。
     ["verify-scrollbox-bottom-overscroll", ['node', '--import', 'tsx/esm', 'scripts/verify-scrollbox-bottom-overscroll.tsx']],
+// ScrollBox followBottom 契约：默认贴底跟随（转录流式）；followBottom={false}
+// 时内容从「无需滚动」增长到溢出不得把视口拽到新尾部（插件面板后台刷新）。
+    ["verify-scrollbox-follow-bottom", ['node', '--import', 'tsx/esm', 'scripts/verify-scrollbox-follow-bottom.tsx']],
 // 时间线 rail 回归：rail 覆盖全部轮次（含折叠轮），高亮锚定视口顶、
 // ▲/▼ 目标不越过 maxScroll。
     ["verify-timeline-rail", ['node', '--import', 'tsx/esm', 'scripts/verify-timeline-rail.tsx']],
@@ -375,6 +378,7 @@ const GROUPS = {
 // 短帧之后不再发 LF，于是永久停在中上部。断言 hint 与字段行相邻、落在底部
 // 三行内，且无关帧不移动底栏。
     ["verify-inline-frame-anchor", ['node', '--import', 'tsx/esm', 'scripts/verify-inline-frame-anchor.tsx']],
+    ["verify-jediterm-frame-anchor", ['node', '--import', 'tsx/esm', 'scripts/verify-jediterm-frame-anchor.tsx']],
   ],
   'input-terminal': [
     ['verify-cli', ['node', '--test', 'cli/test/cli.test.mjs', 'cli/test/edges.test.mjs', 'cli/test/package.test.mjs', 'cli/test/boundary.test.mjs']],
@@ -392,6 +396,7 @@ const GROUPS = {
 // 终端能力探测回归：延迟 OSC/XTVERSION 回复期间保持 raw mode，
 // 回复只进 querier，不回显成终端残影。
     ["verify-terminal-queries", ['node', '--import', 'tsx/esm', 'scripts/verify-terminal-queries.tsx']],
+    ["verify-vscode-extended-keys", ['node', '--import', 'tsx/esm', 'scripts/verify-vscode-extended-keys.tsx']],
 // win32-input-mode 解析回归（issue #147）：Windows Shift+Enter 探针
 // 字节、AltGr 文本、Ctrl+[ 等价 Escape、spec 字段省略、数字键盘
 // Uc 优先、代理对与 keyup 交错、Rc 重复展开、conhost 拆散粘贴重组、
@@ -430,6 +435,7 @@ const GROUPS = {
     ["verify-shutdown-fallback", ['node', '--import', 'tsx/esm', 'scripts/verify-shutdown-fallback.tsx']],
 // 独立入口的进程所有权：信号经退出漏斗、以同一信号结束；组合期间释放根先等组合收尾。
     ["verify-entry-process-exit", ['node', '--import', 'tsx/esm', 'scripts/verify-entry-process-exit.ts']],
+    ['verify-cli-launcher-repair', ['node', 'scripts/verify-cli-launcher-repair.mjs']],
 // 退出鼠标残留回归（issue #522）：detach 闩锁后自愈探针不再重写
 // ENABLE_MOUSE_TRACKING；unmount 在末帧渲染抛错时仍同步写完整清理
 // （帧在 EXIT_ALT_SCREEN 前、DISABLE 后 SHOW_CURSOR），handle 暴露
@@ -444,6 +450,8 @@ const GROUPS = {
 // 连续 dragmove、release/focus-out/reset 收尾 dragend；未移动仍走 click，
 // 无 handler 与修饰键区域保留基线文本选择；真实 SGR 管线 + 最小滑块消费者。
     ["verify-drag-protocol", ['node', '--import', 'tsx/esm', 'scripts/verify-drag-protocol.tsx']],
+    ["verify-hyperlink-click-priority", ['node', '--import', 'tsx/esm', 'scripts/verify-hyperlink-click-priority.tsx']],
+    ["verify-native-sync-fallback", ['node', '--import', 'tsx/esm', 'scripts/verify-native-sync-fallback.tsx']],
 // 全屏拖选自动复制后保留选区，重复 release 不重复复制；选区高亮跳过
 // 行尾填充/空白行，并保留代码缩进、软换行分隔空格和 Unicode 字符。
     ['verify-selection-stale-guard', ['node', '--import', 'tsx/esm', 'scripts/verify-selection-stale-guard.tsx']],
@@ -485,10 +493,13 @@ const GROUPS = {
     ['verify-dev-install-cache', ['node', 'scripts/verify-dev-install-cache.mjs']],
     ['verify-node-runtime', ['node', 'scripts/verify-node-runtime.mjs']],
     ["verify-launcher", ['node', 'scripts/verify-launcher.mjs']],
+    ['verify-launcher-probe', ['node', 'scripts/verify-launcher-probe.mjs']],
 // 包入口与启动器不继承工作区的 React 开发模式；专用调试开关仍可启用。
     ['verify-production-react', ['node', 'scripts/verify-production-react.mjs']],
 // 本包入口的路由：内核判定排序、profile 补丁的 backend 钉、重启 argv、宿主 dsh 查找。
     ["verify-host-entry", ['node', '--import', 'tsx/esm', 'scripts/verify-host-entry.ts']],
+    ['verify-vite-plus-host', ['node', '--import', 'tsx/esm', 'scripts/verify-vite-plus-host.ts', '--compiled']],
+    ['verify-vite-plus-trampoline', ['node', '--import', 'tsx/esm', 'scripts/verify-vite-plus-trampoline.ts', '--compiled']],
 // 第三方插件的身份准入：真 Cordis 组合上驱动 armAdmissionLoader，面板带 manifest id；
 // tuiPluginHost 始终不挂载（issue #183）时等待有上限、settle 成 refused。
     ["verify-admission-loader", ['node', '--import', 'tsx/esm', 'scripts/verify-admission-loader.ts']],
@@ -509,6 +520,7 @@ const GROUPS = {
 // 图片导出权限（目录 0700/文件 0600）、空 vs unavailable、
 // 死 Wayland 会话回退 xclip。
     ["verify-clipboard", ['node', 'scripts/verify-clipboard.mjs']],
+    ['verify-clipboard-darwin', ['node', 'scripts/verify-clipboard-darwin.mjs']],
     ['verify-windows-copy', ['node', 'scripts/verify-windows-copy.mjs']],
 // Ctrl+V UI 端到端回归（stub wl-paste）：帮助面板在读取前关闭、
 // 剪贴板文本落入输入框、busy 闩锁释放后第二次粘贴仍生效。
@@ -718,6 +730,7 @@ const GROUPS = {
 // stdin 批量按键回归：同一读取内的文本、方向键、文本必须依次基于
 // 前一事件的输入状态执行，不能因 React 批处理读取旧闭包而丢字符。
     ["verify-batched-prompt-input", ['node', 'scripts/verify-batched-prompt-input.mjs']],
+    ["verify-prompt-leading-empty-line", ['node', '--import', 'tsx/esm', 'scripts/verify-prompt-leading-empty-line.tsx']],
 // 快捷键 keymap 回归：共享组合语法、动作注册表与 /settings 改键
 // （Alt+V 粘贴别名、覆盖热更新、保留位集合、草稿冲突校验），以及
 // 真 Chat 里 Alt+V / 改键后的外部编辑器路径。
@@ -920,6 +933,8 @@ const GROUPS = {
 // 字段行因此标 7 行、画 1 行，白留 6 行——60..130 列逐宽度断言页脚恒 3 行且提示
 // 行紧贴字段行。
     ["verify-status-footer-narrow", ['node', '--import', 'tsx/esm', 'scripts/verify-status-footer-narrow.tsx']],
+// 缓存本次/累计口径、设置归一化、可用宽度降级、缺失与真实零值。
+    ["verify-cache-scope", ['node', '--import', 'tsx/esm', 'scripts/verify-cache-scope.tsx']],
 // 底栏字段名单（statusBar.pluginFieldsOrder）：`*`/空串/三组的语法、canonical
 // 归一化、组即槽的渲染覆写，以及 key 语法/槽名与 status.ts 不漂移。
     ["verify-plugin-field-order", ['node', '--import', 'tsx/esm', 'scripts/verify-plugin-field-order.ts']],
@@ -1060,6 +1075,7 @@ const GROUPS = {
 // 非 DSH 会话上的 channel：能力快照、只提供后端支持的命令、DSH 专属动作明确不可用、
 // /new 经后端 open、换会话后的代际栅栏；DSH channel 的命令表不变。
     ["verify-backend-channel", ['node', '--import', 'tsx/esm', 'scripts/verify-backend-channel.ts']],
+    ["verify-cancel-status-recovery", ['node', '--import', 'tsx/esm', 'scripts/verify-cancel-status-recovery.ts']],
 // 通知：共享 channel 的完成/队列/目标/换会话栅栏，回复摘要、标题、焦点与 OSC 9/99/777/BEL/tmux；
 // 等待授权/等待提问/计划评审的标题/正文归一化、计划评审不让位、按会话与仍未挂起的投递复检。
     ['verify-task-notifications', ['node', '--import', 'tsx/esm', 'scripts/verify-task-notifications.ts']],
@@ -1262,6 +1278,7 @@ const GROUPS = {
 // loopback 对连（token 握手 ACK、错误 token 换下一候选、断连清空）、
 // 选区消费（text 优先/磁盘回退/截断计数/replay 指示回扫）。
     ["verify-ide-channel", ['node', '--import', 'tsx/esm', 'scripts/verify-ide-channel.tsx']],
+    ["verify-ide-discovery-ambiguity", ['node', '--import', 'tsx/esm', 'scripts/verify-ide-discovery-ambiguity.ts']],
 // 「Send to Chat」channel 层回归（侧栏设计 §6.7）：attach/detach/consume 的投影
 // 语义（id 自增、重复 sourceId+title 替换、超限截断 + truncated）与
 // <attached-context …> 块形状（转义、截断标记）；真 channel 的提交 payload 经
@@ -1323,6 +1340,7 @@ const GROUPS = {
 // 空态、↑/↓ 经分发器移动选中、Tab/→ 切视图、Enter 展开再收起、Esc 恒不消费、
 // SGR 真鼠标点行聚焦、visible=false 零写流（visible=true 对照有写）、28/40 列不溢出。
     ["verify-trajectory-panel", ['node', '--import', 'tsx/esm', 'scripts/verify-trajectory-panel.tsx']],
+    ["verify-trace-inspector-paging", ['node', '--import', 'tsx/esm', 'scripts/verify-trace-inspector-paging.tsx']],
 // 轨迹三态：TrajectorySource 的 supported/empty/unsupported 由组合声明（不按
 // backendId 判断）；/trace、Ctrl+T、侧栏标签、全屏出口四个入口行为一致；supported-empty
 // 的文案不变。
@@ -1340,6 +1358,10 @@ const GROUPS = {
 // 工作目录（工作区）面板回归：账本渲染与当前项高亮、缺失目录标记、长路径不溢出、
 // 失败分支、↑/↓ 选择、滚轮、鼠标点行与 hover、visible=false 不重复拉取。
     ["verify-workspace-panel", ['node', '--import', 'tsx/esm', 'scripts/verify-workspace-panel.tsx']],
+// 插件侧栏面板（#1685）：分组展示、焦点跳过装饰分隔线、行内详情展开、两层 Esc（含 ink meta+escape）、
+// 后台静默刷新保滚动与焦点、底部详情自动滚入视口、失败错误态、以及真实 Chat 内 `/plugin`/`/plugin list`
+// 分屏路由与 `m`/右键菜单、不可用态 `d` 诊断、空列表 `i` 安装的入口闭环。
+    ["verify-plugins-panel", ['node', '--import', 'tsx/esm', 'scripts/verify-plugins-panel.tsx']],
 // 侧栏注册冒烟：内置面板注册齐（单格图标 + capabilities.fullscreen 位）且经真实
 // PanelHost 挂载——标签渲染、点 ⓘ 切到信息栏、点 ∿ 切到轨迹空态、⤢ 只在该出现时出现。
     ["verify-side-panel-registry", ['node', '--import', 'tsx/esm', 'scripts/verify-side-panel-registry.tsx']],
@@ -1429,6 +1451,8 @@ const GROUPS = {
 // 分代（含上一 epoch 迟到 end 不得错杀）、resume 日志 bootstrap（历史行
 // 不进转录）、会话绑定延迟愈合与 peer 会话不污染。
     ["verify-subagent-panel-sync", ['node', '--import', 'tsx/esm', 'scripts/verify-subagent-panel-sync.tsx']],
+    ["verify-transcript-preview-retention", ['node', '--expose-gc', 'scripts/verify-transcript-preview-retention.mjs']],
+    ["verify-subagent-retention", ['node', '--expose-gc', 'scripts/verify-subagent-retention.mjs']],
 // 子代理卡片描述绑定回归：无身份的队列 term 不得覆盖 childId-keyed 的 label
 // （含 one-shot 的 catalog 先行形态与 resume 折叠行、continuable 二次 epoch），
 // keyed 事实（label/mode）必须落到自己的行、迟到也不丢；并发派发时首帧宁可
@@ -1609,6 +1633,7 @@ const GROUPS = {
 // 白名单名（name/hostId/id 字段可被任意插件拷贝伪造）走 alert-unverified
 // 诚实告知；第三方在位或无身份信息走保守告警。判定为纯函数 + 真实
 // UserQuestionService 端到端。
+    ['verify-question-wait-notice', ['node', '--import', 'tsx/esm', 'scripts/verify-question-wait-notice.tsx']],
     ["verify-question-provider-guard", ['node', '--import', 'tsx/esm', 'scripts/verify-question-provider-guard.tsx']],
 // secret.ref 保留名单守卫回归：第三方设置区块的 DEEPSEEK_API_KEY /
 // DEEPSEEK_、DSH_ 前缀 ref 在注册层被摘除（其余字段照常）、宿主身份

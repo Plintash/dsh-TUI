@@ -204,7 +204,7 @@ execSync('pnpm install --frozen-lockfile', { cwd: standaloneDir, stdio: 'inherit
 // The published runtime must actually carry the independent CLI. A build
 // against an older registry artifact must fail, not ship a TUI-only bundle.
 for (const relative of ['cli/entry.mjs', 'cli/adapters/dsh/management-plugin.mjs']) {
-  const required = join(standaloneDir, 'node_modules', '@deepseek-harness-tui', 'dsh-tui', relative)
+  const required = join(standaloneDir, 'node_modules', '@plintash', 'dsh-tui', relative)
   if (!existsSync(required)) throw new Error(`Standalone runtime is missing ${relative}; publish the matching CLI-bearing package first.`)
 }
 console.log('    正在打包 node_modules 到 runtime.tar.gz…')

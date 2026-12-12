@@ -975,6 +975,14 @@ export interface TranscriptImage {
    * restored from the session log have none.
    */
   readonly path?: string
+  /**
+   * True when `path` holds exactly the bytes `read()` returns — a file-backed
+   * image such as a `present` deliverable. The preview's "open original"
+   * action then opens that file in place instead of exporting a temp copy
+   * under a content hash. Staged attachments leave this unset: their stored
+   * bytes may differ from the source file, so the copy is the honest one.
+   */
+  readonly pathIsOriginal?: boolean
   read(signal?: AbortSignal): Promise<Uint8Array>
 }
 
@@ -1013,6 +1021,9 @@ export interface ComposerImageRef {
 
 /** Text plus the image capabilities that belong to that exact draft. */
 export interface ComposerSubmission {
+  /** Only on a queued preview passed back through interruptAndDeliver: a
+   *  backend with targeted withdrawal must confirm this copy before resend. */
+  readonly pendingId?: string
   readonly text: string
   readonly images?: readonly ComposerImageRef[]
   /** "Send to Chat" snapshots the submission carried: a row that is parked
@@ -1076,12 +1087,12 @@ export interface PermissionPresetOption {
   readonly value: string
   readonly name: string
   readonly description?: string
+  /** A runtime stock id whose configured bundle could not be confirmed.
+   *  Preserve the registry's wording for the picker and current selection. */
+  readonly useRegistryText?: true
 }
 
-export interface PermissionPresetCurrent {
-  readonly value: string
-  readonly name: string
-  readonly description?: string
+export interface PermissionPresetCurrent extends PermissionPresetOption {
   readonly kind: 'preset' | 'custom'
 }
 

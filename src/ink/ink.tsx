@@ -1,8 +1,7 @@
 import autoBind from 'auto-bind';
 import { closeSync, constants as fsConstants, openSync, readSync, writeSync } from 'fs';
-import noop from 'lodash-es/noop.js';
-import throttle from 'lodash-es/throttle.js';
 import React, { type ReactNode } from 'react';
+import { createLeadingTrailingThrottle } from './throttle.js';
 import type { FiberRoot } from 'react-reconciler';
 import { ConcurrentRoot } from 'react-reconciler/constants.js';
 import { onExit } from 'signal-exit';
@@ -44,7 +43,7 @@ import createRenderer, { type Renderer } from './renderer.js';
 import { CellWidth, CharPool, cellAt, createScreen, HyperlinkPool, isEmptyCellAt, migrateScreenPools, StylePool } from './screen.js';
 import { applySearchHighlight } from './transcript-highlight.js';
 import { applySelectionOverlay, captureScrolledRows, clearSelection, createSelectionState, extendSelection, type FocusMove, findPlainTextUrlAt, getSelectedText, getSelectionCursor, hasSelection, moveFocus, pickFollowForSelection, refreshSelectionFingerprint, refreshSelectionPane, type SelectionState, selectLineAt, selectWordAt, shiftSelection, shiftSelectionForViewportResize, shiftSelectionForViewportTranslation, startSelection, updateSelection } from './selection.js';
-import { isDecstbmSafe, SYNC_OUTPUT_SUPPORTED, serializeDiff, supportsCursorStyleReset, supportsDecrqmProbe, supportsExtendedKeys, supportsWin32InputMode, type Terminal, writeDiffToTerminal } from './terminal.js';
+import { isDecstbmSafe, isJetBrainsIdeTerminal, SYNC_OUTPUT_SUPPORTED, serializeDiff, supportsCursorStyleReset, supportsDecrqmProbe, supportsExtendedKeys, supportsWin32InputMode, type Terminal, writeDiffToTerminal } from './terminal.js';
 import { CURSOR_HOME, cursorMove, cursorPosition, cursorStyle, DISABLE_KITTY_KEYBOARD, DISABLE_MODIFY_OTHER_KEYS, DISABLE_WIN32_INPUT_MODE, ENABLE_KITTY_KEYBOARD, ENABLE_MODIFY_OTHER_KEYS, ENABLE_WIN32_INPUT_MODE, ERASE_SCREEN, ERASE_SCROLLBACK, SGR_RESET } from './termio/csi.js';
 import { DBP, DFE, DISABLE_MOUSE_TRACKING, ENABLE_MOUSE_TRACKING, ENTER_ALT_SCREEN, ESU, EXIT_ALT_SCREEN, HIDE_CURSOR, SHOW_CURSOR } from './termio/dec.js';
 import { CLEAR_ITERM2_PROGRESS, CLEAR_TAB_STATUS, setClipboard, supportsTabStatus, wrapForMultiplexer } from './termio/osc.js';
@@ -54,6 +53,8 @@ import { TerminalImagesContext } from './hooks/use-terminal-images.js';
 import { DEFAULT_TERMINAL_CELL_SIZE, resolveTerminalCellSize, type TerminalImagePlacement } from './terminal-image.js';
 import { detachHandoffStdin } from './stdin-handoff.js';
 import { claimShutdownInput, type ShutdownInput } from './shutdown-input.js'
+
+const noop = (): void => {};
 
 // Alt-screen: renderer.ts sets cursor.visible = !isTTY || screen.height===0,
 // which is always false in alt-screen (TTY + content fills screen).
@@ -217,6 +218,10 @@ export default class Ink {
   // LF-induced scroll when screen.height === terminalRows) and gates
   // alt-screen-aware SIGCONT/resize/unmount handling.
   private altScreenActive = false;
+  // ConPTY can report DEC2026 unsupported without forwarding the query to
+  // Windows Terminal. Keep the existing inline best-effort frame markers on
+  // local Windows TTYs too; this does not promote the DECSTBM capability gate.
+  private readonly syncOutputMarkers: boolean;
   // Set alongside altScreenActive so SIGCONT resume knows whether to
   // re-enable mouse tracking (not all <AlternateScreen> uses want it).
   private altScreenMouseTracking = false;
@@ -293,6 +298,10 @@ export default class Ink {
       stdout: options.stdout,
       stderr: options.stderr
     };
+    this.syncOutputMarkers = SYNC_OUTPUT_SUPPORTED || (
+      process.platform === 'win32' && options.stdout.isTTY === true &&
+      !process.env.TMUX && !process.env.ZELLIJ && !process.env.SSH_CONNECTION && !process.env.SSH_TTY
+    );
     this.terminalColumns = options.stdout.columns || 80;
     this.terminalRows = options.stdout.rows || 24;
     this.altScreenParkPatch = makeAltScreenParkPatch(this.terminalRows);
@@ -326,10 +335,7 @@ export default class Ink {
         this.onRender();
       });
     };
-    this.scheduleRender = throttle(deferredRender, FRAME_INTERVAL_MS, {
-      leading: true,
-      trailing: true
-    });
+    this.scheduleRender = createLeadingTrailingThrottle(deferredRender, FRAME_INTERVAL_MS);
 
     // Ignore last render after unmounting a tree to prevent empty output before exit
     this.isUnmounted = false;
@@ -664,6 +670,7 @@ export default class Ink {
       this.resumeStdin();
       suppressInputFor(TERMINAL_REPLY_QUARANTINE_MS);
       this.repaint();
+      if (isJetBrainsIdeTerminal()) this.reanchorViewport();
       // repaint()'s fresh empty frontFrame would let the blit fast path
       // copy blanks and diff to nothing — same flag forceRedraw() sets.
       this.prevFrameContaminated = true;
@@ -1298,7 +1305,7 @@ export default class Ink {
       }
     }
     const tWrite = performance.now();
-    writeDiffToTerminal(this.terminal, optimized, this.altScreenActive && !SYNC_OUTPUT_SUPPORTED, takeTerminalFlushWaiters(this.options.stdout));
+    writeDiffToTerminal(this.terminal, optimized, this.altScreenActive && !this.syncOutputMarkers, takeTerminalFlushWaiters(this.options.stdout));
     const writeMs = performance.now() - tWrite;
     // One frame reached the terminal. Components holding a widened mount
     // window until its content is actually flushed (MessageList's paint
@@ -1440,6 +1447,9 @@ export default class Ink {
       this.resetFramesForAltScreen();
     } else {
       this.repaint();
+      // Clearing owns the viewport; the ordinary JediTerm append repaint
+      // owns only the frame and must not infer this recovery from emptiness.
+      if (isJetBrainsIdeTerminal()) this.reanchorViewport();
       // repaint() resets frontFrame to 0×0. Without this flag the next
       // frame's blit optimization copies from that empty screen and the
       // diff sees no content. onRender resets the flag at frame end.
@@ -1467,6 +1477,7 @@ export default class Ink {
       this.resetFramesForAltScreen();
     } else {
       this.repaint();
+      if (isJetBrainsIdeTerminal()) this.reanchorViewport();
       this.prevFrameContaminated = true;
     }
     this.renderNow();

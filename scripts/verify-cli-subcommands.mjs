@@ -173,7 +173,7 @@ for (const alias of ['version', '--version', '-v']) {
       '  printf \'export async function cliUpdate(profile) { console.log(`boot-cli-update profile=${profile}`); return 0 }\' > "$d/lib/types/update.js"\n' +
       'fi\nexit 0\n',
   )
-  writeFileSync(join(bootStub, 'pnpm'), '#!/bin/sh\nexit 0\n')
+  writeFileSync(join(bootStub, 'pnpm'), '#!/bin/sh\nprintf "11.21.0\\n"\n')
   ;(await import('node:fs')).chmodSync(join(bootStub, 'dsh'), 0o755)
   ;(await import('node:fs')).chmodSync(join(bootStub, 'pnpm'), 0o755)
   const r = run(['update'], { PATH: bootStub, DSH_HOME: bootHome })
@@ -198,6 +198,7 @@ for (const alias of ['version', '--version', '-v']) {
   const SECRET = 'sk-hunt-secret-marker'
   const r = run(['doctor'], { PATH: stubDir, DEEPSEEK_API_KEY: SECRET })
   check('doctor 有 dsh/pnpm 时退出 0 并打印版本', r.status === 0 && r.stdout.includes('9.9.9-dsh-stub') && r.stdout.includes('9.9.9-pnpm-stub'), `status=${r.status}`)
+  check('doctor 将 pnpm9 标为不满足安装要求并提示升级', r.stdout.includes('✗ pnpm:') && r.stdout.includes('npm install -g pnpm'))
   check('doctor 报告 profile 版本', r.stdout.includes('1.2.3-stub'))
   check('doctor 报告密钥已设置', r.stdout.includes('已设置'))
   check('doctor 绝不输出密钥值（红线）', !r.stdout.includes(SECRET) && !r.stderr.includes(SECRET))
@@ -228,10 +229,10 @@ for (const alias of ['version', '--version', '-v']) {
   // 编译产物。entry.js 会先装宿主解析（冷 profile 的框架包解析）；旧 profile
   // 只有 cli.js，它必须继续可用——升级启动器不等于要求先更新 profile。
   const migrateHome = join(tmp, 'migrate-home')
-  const pkgDir = join(migrateHome, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+  const pkgDir = join(migrateHome, 'profiles', 'dsh-tui', 'node_modules', '@plintash', 'dsh-tui')
   const migrateLib = join(pkgDir, 'lib', 'types', 'dsh-adapter', 'migrate')
   mkdirSync(migrateLib, { recursive: true })
-  writeFileSync(join(pkgDir, 'package.json'), '{"name":"@deepseek-harness-tui/dsh-tui","version":"9.9.9","type":"module"}')
+  writeFileSync(join(pkgDir, 'package.json'), '{"name":"@plintash/dsh-tui","version":"9.9.9","type":"module"}')
   writeFileSync(
     join(migrateLib, 'cli.js'),
     'export async function cliMigrate(argv) { console.log(`stub-cli-migrate ${argv.join(",")}`); return 7 }\n',

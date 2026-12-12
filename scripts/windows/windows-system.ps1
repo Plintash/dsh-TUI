@@ -53,7 +53,7 @@ try {
             $running = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe' OR Name = 'bun.exe' OR Name = 'dsh.exe' OR Name = 'dsh-tui.exe'" | Where-Object {
                 $_.SessionId -eq $sessionId -and (
                     $_.Name -in @('dsh.exe', 'dsh-tui.exe') -or
-                    $_.CommandLine -match '[\\/]node_modules[\\/](@deepseek-ai[\\/]dsh[\\/]|@deepseek-harness-tui[\\/]dsh-tui[\\/])'
+                    $_.CommandLine -match '[\\/]node_modules[\\/](@deepseek-ai[\\/]dsh[\\/]|@plintash[\\/]dsh-tui[\\/])'
                 )
             } | ForEach-Object { [int]$_.ProcessId })
             $dshCommand = Get-Command dsh.cmd -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source

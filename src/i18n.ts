@@ -137,6 +137,13 @@ const dict = {
   'preset-desc-cordis': { zh: '用于创建自定义 Agent preset：具备标准模式的全部能力，并提供运行时检查、插件实验和 preset 创作指导。', en: 'For authoring custom agent presets: everything standard mode offers plus runtime inspection, plugin experiments and preset-authoring guidance.' },
   'preset-name-liangshen': { zh: '梁神模式', en: 'Liangshen mode' },
   'preset-desc-liangshen': { zh: '主 Agent 与子 Agent 首轮均保持极简模式的最小工具面，首次工具调用后开放完整目录，压缩后重新锚定。', en: 'Root and delegated agents keep the Minimal preset\'s minimal tool surface on the first turn; the full catalog opens after the first tool call and re-anchors after compaction.' },
+  // 0.21 deprecation surface. The prefix heads the description (completion
+  // truncates from the tail); the notices cover the one-time toast (exact vs
+  // read-side fallback) and the `/preset status` addendum. 0.22 removes the
+  // 0.21-only prefix/notice with DEPRECATED_PRESETS.
+  'preset-deprecated-prefix': { zh: '【即将弃用，{{removeIn}} 移除；完整能力用 standard，省上下文用 minimal】', en: '[deprecated, removed in {{removeIn}}; use standard for the full catalog, minimal for less context] ' },
+  'preset-deprecated-notice': { zh: '「梁神模式」已弃用，将在 {{removeIn}} 移除；完整能力请用 {{replacement}}，省上下文请用 minimal', en: 'Liangshen mode is deprecated and will be removed in {{removeIn}}; use {{replacement}} for the full catalog or minimal for less context' },
+  'preset-deprecated-fallback-notice': { zh: '「梁神模式」已弃用（将在 {{removeIn}} 移除），当前名册未提供，本次已回退为 {{resolved}}；省上下文可用 minimal', en: 'Liangshen mode is deprecated (removed in {{removeIn}}) and absent from the active roster; this run fell back to {{resolved}} (or use minimal for less context)' },
   // The preset picker's header names the AGENT PRESET explicitly, so it can
   // never be read as the /settings 「极简界面」 (Minimal UI) display switch.
   'preset-picker-title': { zh: '内核 Agent 预设', en: 'Kernel agent preset' },
@@ -159,6 +166,15 @@ const dict = {
   'team-message-label': { zh: '团队消息', en: 'team message' },
   // T06 (PR-B · AC-5): transcript indicator above a user bubble whose send
   // consumed the live IDE selection. The ⧉ glyph lives in MessageList, not here.
+  'ide-discovery-ambiguous': { zh: 'IDE 连接来源不唯一', en: 'IDE window is ambiguous' },
+  'ide-discovery-ambiguous-reason': {
+    zh: '多个 IDE 窗口同样匹配当前目录，已停用自动连接，避免读取其他窗口的选区。',
+    en: 'Multiple IDE windows match this directory equally. Automatic connection stopped to avoid reading another window’s selection.',
+  },
+  'ide-discovery-ambiguous-recovery': {
+    zh: '请从目标 VS Code 窗口的 dsh-tui 扩展启动新会话，以使用该窗口的明确连接信息。',
+    en: 'Start a new session from the dsh-tui extension in the intended VS Code window to use its explicit connection information.',
+  },
   'selection-attached': {
     zh: '已选中 {{lines}} 行 · {{path}}',
     en: { one: 'Selected {{lines}} line from {{path}}', other: 'Selected {{lines}} lines from {{path}}' },
@@ -980,6 +996,7 @@ const dict = {
   'effort-read-failed': { zh: '推理等级读取失败 · {{error}}', en: 'Failed to read reasoning efforts · {{error}}' },
   'effort-single-tier': { zh: '当前模型只有一档推理等级（{{name}}）', en: 'Current model has a single reasoning effort ({{name}})' },
   'effort-unsupported': { zh: '当前模型不支持推理等级切换', en: 'Current model does not support reasoning effort switching' },
+  'effort-no-levels-dsh': { zh: '未提供推理档位；/provider 检查自定义模型的 reasoningEfforts 配置', en: 'No effort levels; /provider: check reasoningEfforts for custom providers' },
   'effort-preference-downgraded': { zh: '偏好推理强度 {{preferred}} 不被当前模型支持，已就近降档至 {{applied}}', en: 'Preferred reasoning effort {{preferred}} is unavailable on this model; fell back to the nearest lower tier {{applied}}' },
   'effort-preference-unsupported': { zh: '偏好推理强度 {{preferred}} 不被当前模型支持，且无更低可用档，保持模型默认', en: 'Preferred reasoning effort {{preferred}} is unavailable on this model with no lower tier; keeping the model default' },
   'effort-switched': { zh: '推理强度 → {{name}}', en: 'Reasoning effort → {{name}}' },
@@ -1163,6 +1180,8 @@ const dict = {
   // `present` 的交付卡：工具名 + 文件计数标题（卡头 `交付(2 个文件)`）。
   'tool-name-present': { zh: '交付', en: 'Present' },
   'tool-present-files': { zh: '{{count}} 个文件', en: { one: '{{count}} file', other: '{{count}} files' } },
+  // 交付卡的多图缩略图带：超过上限的图片只报数量。
+  'present-strip-more': { zh: '另有 {{count}} 张图', en: { one: '{{count}} more image', other: '{{count}} more images' } },
   // Agent Teams tools (dsh-adapter/team-tools.ts supplies these as displayKey).
   'tool-name-team-message': { zh: '团队消息', en: 'Message' },
   'tool-name-team-roster': { zh: '团队成员', en: 'Team' },
@@ -1423,7 +1442,7 @@ const dict = {
   'picker-models-empty': { zh: '暂无可用模型', en: 'No models available' },
   'picker-effort-loading': { zh: '正在加载…', en: 'Loading…' },
   'picker-effort-error': { zh: '读取失败', en: 'Failed to load' },
-  'picker-effort-unavailable': { zh: '不支持', en: 'Unavailable' },
+  'picker-effort-unavailable': { zh: '未提供档位', en: 'No levels' },
   'picker-effort-default': { zh: '默认', en: 'Default' },
   'picker-title-skills': { zh: '技能', en: 'Skills' },
   'skills-loading': { zh: '正在加载技能', en: 'Loading skills' },
@@ -1484,7 +1503,7 @@ const dict = {
   'plugins-footprint-overflow': { zh: '…另有 {{count}} 个插件未显示', en: { one: '…{{count}} more plugin not shown', other: '…{{count}} more plugins not shown' } },
   'plugins-ledger-empty': { zh: '效果台账为空。', en: 'The effect ledger is empty.' },
   'plugins-ledger-header': { zh: '效果台账（{{file}}）尾 5 条：', en: 'Effect ledger ({{file}}), last 5 records:' },
-  'plugins-unknown-subcommand': { zh: '未知子命令：{{sub}}（支持：list / install <spec> / remove <bundle> / disable <名称|id> / enable <名称|id> / check <路径> / info <spec> / registries）', en: 'Unknown subcommand: {{sub}} (supported: list / install <spec> / remove <bundle> / disable <name|id> / enable <name|id> / check <path> / info <spec> / registries)' },
+  'plugins-unknown-subcommand': { zh: '未知子命令：{{sub}}（支持：diagnostics / list / install <spec> / remove <bundle> / disable <名称|id> / enable <名称|id> / check <路径> / info <spec> / registries）', en: 'Unknown subcommand: {{sub}} (supported: diagnostics / list / install <spec> / remove <bundle> / disable <name|id> / enable <name|id> / check <path> / info <spec> / registries)' },
   'plugins-check-usage': { zh: '用法：/plugin check <dsh-plugin.json 路径>', en: 'Usage: /plugin check <path-to-dsh-plugin.json>' },
   'plugins-check-not-found': { zh: '文件不存在：{{path}}', en: 'File not found: {{path}}' },
   'plugins-check-invalid-json': { zh: '不是可解析的 JSON：{{err}}', en: 'Not parseable JSON: {{err}}' },
@@ -1671,8 +1690,8 @@ const dict = {
   'plugins-grant-reason-unreadable': { zh: '授权文件无法读取', en: 'the grants file cannot be read' },
   'plugins-grant-reason-write-failed': { zh: '授权文件写入失败', en: 'the grants file could not be written' },
   'plugins-grant-write-refused': {
-    zh: '授权未写入（{{reason}}）：{{file}} —— 安装/启用继续进行，授权可在 /plugin 的授权矩阵里手工补齐。',
-    en: 'No grant was written ({{reason}}): {{file}} — the install/enable goes on; add the rule by hand from the /plugin grant matrix.',
+    zh: '授权未写入（{{reason}}）：{{file}} —— 安装/启用继续进行，授权可在 /plugin diagnostics 的授权矩阵里手工补齐。',
+    en: 'No grant was written ({{reason}}): {{file}} — the install/enable goes on; add the rule by hand from the /plugin diagnostics grant matrix.',
   },
   'plugins-grant-unknown-skipped': { zh: '跳过宿主不认识的权限：{{names}}', en: 'Skipped permissions this host does not know: {{names}}' },
   'plugins-install-granted': { zh: '已按声明授予 {{count}} 项权限（{{id}}）', en: 'Granted {{count}} declared permission(s) ({{id}})' },
@@ -1686,8 +1705,8 @@ const dict = {
   },
   'plugins-grant-rolled-back': { zh: '已回滚本次写入的授权', en: 'The grant written for this run was rolled back' },
   'plugins-grant-rollback-failed': {
-    zh: '授权已写入但未能回滚：文件已被改动，请到 /plugin 的授权矩阵核对。',
-    en: 'The grant was written but could not be rolled back: the file changed meanwhile; check the /plugin grant matrix.',
+    zh: '授权已写入但未能回滚：文件已被改动，请到 /plugin diagnostics 的授权矩阵核对。',
+    en: 'The grant was written but could not be rolled back: the file changed meanwhile; check the /plugin diagnostics grant matrix.',
   },
   'plugins-install-grant-ask': {
     zh: '该组件（{{id}}）已装上。下面这些权限写在包内声明里：现在授予吗？（授权是行为约束，不是安全隔离）',
@@ -1804,8 +1823,8 @@ const dict = {
   'plugins-manage-grant-granted': { zh: '已按声明授予 {{count}} 项权限（{{id}}）', en: 'Granted {{count}} declared permission(s) ({{id}})' },
   'plugins-manage-grant-forgotten': { zh: '已删除该组件的授权与 deny 条目（{{id}}）', en: 'Removed this component\'s grant and deny entries ({{id}})' },
   'plugins-manage-grant-forget-failed': {
-    zh: '⚠ 该组件的授权条目未能删除（{{reason}}）：{{id}} · {{file}} —— 复用同一 id 的包可能继承这组授权，请到 /plugin 的授权矩阵手工清理。',
-    en: '⚠ This component\'s grant entries could not be removed ({{reason}}): {{id}} · {{file}} — a package reusing the same id may inherit them; clear them by hand from the /plugin grant matrix.',
+    zh: '⚠ 该组件的授权条目未能删除（{{reason}}）：{{id}} · {{file}} —— 复用同一 id 的包可能继承这组授权，请到 /plugin diagnostics 的授权矩阵手工清理。',
+    en: '⚠ This component\'s grant entries could not be removed ({{reason}}): {{id}} · {{file}} — a package reusing the same id may inherit them; clear them by hand from the /plugin diagnostics grant matrix.',
   },
   'plugins-manage-grant-unhandled': {
     zh: '读不到 {{target}} 的包内声明，或它不是本 profile 能接受的声明：无法确定组件 id，授权条目未处理（不猜）。',
@@ -1813,8 +1832,8 @@ const dict = {
   },
   'plugins-manage-grant-revoked': { zh: '已撤销 {{count}} 项授权（{{id}}）', en: 'Revoked {{count}} permission grant(s) ({{id}})' },
   'plugins-manage-grant-revoke-failed': {
-    zh: '已关闭，但授权条目未能撤销（{{reason}}）：{{id}} · {{file}} —— 见 /plugin 的授权矩阵。',
-    en: 'Disabled, but the grant entries could not be revoked ({{reason}}): {{id}} · {{file}} — see the /plugin grant matrix.',
+    zh: '已关闭，但授权条目未能撤销（{{reason}}）：{{id}} · {{file}} —— 见 /plugin diagnostics 的授权矩阵。',
+    en: 'Disabled, but the grant entries could not be revoked ({{reason}}): {{id}} · {{file}} — see the /plugin diagnostics grant matrix.',
   },
   'plugins-manage-key-enable-grant': { zh: '⏎ 启用并授权 {{count}} 项 · esc 返回', en: '⏎ enable and grant {{count}} · esc back' },
   'plugins-manage-key-disable-revoke': {
@@ -1914,6 +1933,7 @@ const dict = {
   'context-panel-tools': { zh: '工具 · {{n}}', en: 'Tools · {{n}}' },
 
   // ── components/questions/AskUserQuestionPanel.tsx ───────────────────
+  'question-awaiting-answer': { zh: '此会话的问卷正在等待答复', en: 'Waiting for a response to this session’s question' },
   'question-provider-occupied': { zh: '⚠️ 问卷通道已被非宿主组件 {{id}} 占用，模型提问可能被代答（本界面未接入问卷）', en: '⚠️ The questionnaire channel is held by a non-host component ({{id}}); model questions may be answered by it (this UI did not take the seat)' },
   'question-provider-occupied-unverified': { zh: '⚠️ 问卷通道被一个自报为 {{id}} 的组件占用——身份未经宿主验证，模型提问可能被代答（本界面未接入问卷）', en: '⚠️ The questionnaire channel is held by a component self-reporting as {{id}} — identity not host-verified; model questions may be answered by it (this UI did not take the seat)' },
   'question-provider-occupied-unknown': { zh: '身份未知', en: 'identity unknown' },
@@ -2476,6 +2496,7 @@ const dict = {
   'panel-title-trajectory': { zh: '轨迹', en: 'Trajectory' },
   'panel-title-info': { zh: '信息', en: 'Info' },
   'panel-title-workspace': { zh: '工作区', en: 'Workspace' },
+  'panel-title-plugins': { zh: '插件', en: 'Plugins' },
   // 面板一句话描述：/settings 的 sidePanel.panels 勾选行用（panel-desc-<id>）。
   'panel-desc-todo': { zh: '目标与待办清单，Enter 勾选完成', en: 'Goal and todo checklist; Enter ticks items done' },
   'panel-desc-info': { zh: '模型、上下文与消耗的信息栏', en: 'Model, context and cost readout' },
@@ -2485,8 +2506,35 @@ const dict = {
   'panel-desc-workspace': { zh: '工作区目录与最近会话', en: 'Workspace directories and recent sessions' },
   'panel-desc-btw': { zh: '侧问线程：不打断主线的旁路问答', en: 'btw threads: side questions without derailing' },
   'panel-desc-companion': { zh: '桌面宠物：状态、互动与通知气泡', en: 'Desktop pet: mood, interactions, notice bubbles' },
+  'panel-desc-plugins': { zh: '已装插件列表，支持启用、禁用与卸载', en: 'Installed plugin list; enable, disable and remove' },
   'panel-trajectory-empty': { zh: '本次会话还没有轨迹：发出第一条消息后，这里会画出唤醒带与账本。', en: 'No trajectory yet — the wake band and ledger appear once this session has turns.' },
   'panel-trajectory-hint': { zh: '↑/↓ 选中 · Enter 展开 · Tab 热点 · ⤢ 全屏', en: '↑/↓ select · Enter expand · Tab hotspots · ⤢ fullscreen' },
+  // ── 插件面板 ──
+  'plugins-panel-group-extra': { zh: '已安装', en: 'Installed' },
+  'plugins-panel-group-experimental': { zh: '实验功能', en: 'Experimental' },
+  'plugins-panel-group-base': { zh: '基础组件', en: 'Base' },
+  'plugins-panel-loading': { zh: '加载插件列表…', en: 'Loading plugins…' },
+  'plugins-panel-error': { zh: '加载失败：{{reason}}', en: 'Failed to load: {{reason}}' },
+  'plugins-panel-empty': { zh: '没有已注册的插件。/plugin install 安装。', en: 'No registered plugins. Use /plugin install.' },
+  'plugins-panel-unavailable-title': { zh: '插件服务未挂载', en: 'Plugin service absent' },
+  // 逐行存放：侧栏最小宽度下没有 textAlign，正文必须按短句居中而不是整段自动换行。
+  'plugins-panel-unavailable-body-1': { zh: '当前启动没有 profile', en: 'No plugin service here.' },
+  'plugins-panel-unavailable-body-2': { zh: '插件服务，bundle 列表', en: 'Bundle list and actions' },
+  'plugins-panel-unavailable-body-3': { zh: '与启用/禁用/卸载不可用', en: 'are unavailable.' },
+  'plugins-panel-unavailable-action': { zh: '查看完整诊断', en: 'Full diagnostics' },
+  'plugins-panel-hint-unavailable': { zh: 'd:诊断', en: 'd:diagnostics' },
+  'plugins-panel-hint-empty': { zh: 'i:安装', en: 'i:install' },
+  'plugins-panel-hint-group': { zh: 'Enter/点击:展开/折叠', en: 'Enter/Click:expand/collapse' },
+  'plugins-panel-hint-bundle': { zh: 'm/右键:操作', en: 'm/right-click:menu' },
+  'plugins-panel-hint-menu': { zh: '↑/↓ 选择 · Enter 执行 · Esc 关闭', en: '↑/↓ select · Enter run · Esc close' },
+  'plugins-panel-menu-enable': { zh: '启用', en: 'Enable' },
+  'plugins-panel-menu-disable': { zh: '禁用', en: 'Disable' },
+  'plugins-panel-menu-remove': { zh: '卸载', en: 'Remove' },
+  'plugins-panel-install-prompt-busy': { zh: '请先发送或清空当前输入，再使用 /plugin install 安装。', en: 'Send or clear your current draft, then run /plugin install.' },
+  'plugins-panel-detail-rows': { zh: '{{rows}} 行 · {{overrides}} 覆盖', en: '{{rows}} rows · {{overrides}} overrides' },
+  'plugins-panel-detail-error': { zh: '错误：{{code}}', en: 'Error: {{code}}' },
+  'plugins-panel-detail-readonly': { zh: '只读：{{reason}}', en: 'Read-only: {{reason}}' },
+  'plugins-panel-detail-kept': { zh: '不可卸载', en: 'Not removable' },
   // 内核不提供轨迹数据时的说明，与上面的「还没有轨迹」是两种状态：这里不承诺
   // 下一回合会有数据。
   'trajectory-unsupported': { zh: '当前内核不提供轨迹数据，本会话没有可显示的时间线。', en: 'This kernel provides no trajectory data; there is no session timeline to show.' },
@@ -2552,6 +2600,55 @@ const dict = {
   'companion-stats-working': { zh: '{{duration}} · {{count}} 个工具', en: '{{duration}} · {{count}} tools' },
   'companion-hint': { zh: '点它戳一戳 · 连点挠痒痒 · 拖拽拎起来', en: 'click to poke · rapid clicks tickle · drag to carry' },
   'companion-cramped': { zh: '好挤呀！{{name}}暂时躲起来了~', en: 'So cramped! {{name}} is hiding for now~' },
+  // Built-in companion labels; preserve art-pack Chinese names, translate English.
+  'companion-sent-mood': { zh: '宠物心情：{{value}}', en: 'Mood: {{value}}' },
+  'companion-sent-activity': { zh: '当前活动：{{value}}', en: 'Activity: {{value}}' },
+  'companion-sent-stats': { zh: '统计：{{value}}', en: 'Stats: {{value}}' },
+  'companion-skin-deepy': { zh: 'Deepy', en: 'Deepy' },
+  'companion-skin-whaleGirl': { zh: '鲸娘', en: 'Whale girl' },
+  'companion-skin-whale': { zh: 'Whale', en: 'Whale' },
+  'companion-anim-deepy-idle': { zh: '待机', en: 'Idle' },
+  'companion-anim-deepy-idle-look': { zh: '东张西望', en: 'Looking around' },
+  'companion-anim-deepy-idle-spout': { zh: '开心喷水', en: 'Happy spout' },
+  'companion-anim-deepy-thinking': { zh: '思考中', en: 'Thinking' },
+  'companion-anim-deepy-typing': { zh: '敲代码', en: 'Typing code' },
+  'companion-anim-deepy-music': { zh: '戴耳机听歌', en: 'Headphones on' },
+  'companion-anim-deepy-conducting': { zh: '带领小鲸鱼分身', en: 'Leading the whale pups' },
+  'companion-anim-deepy-building': { zh: '安全帽顶砖', en: 'Hard-hat brick work' },
+  'companion-anim-deepy-error': { zh: '出错啦', en: 'Something broke' },
+  'companion-anim-deepy-happy': { zh: '任务完成', en: 'Task done' },
+  'companion-anim-deepy-notification': { zh: '需要你确认', en: 'Needs you' },
+  'companion-anim-deepy-compacting': { zh: '上下文清理', en: 'Cleaning up context' },
+  'companion-anim-deepy-carrying': { zh: '顶箱子', en: 'Carrying a box' },
+  'companion-anim-deepy-sleeping': { zh: '呼呼大睡', en: 'Fast asleep' },
+  'companion-anim-deepy-waking': { zh: '被吵醒', en: 'Waking up' },
+  'companion-anim-deepy-poke-left': { zh: '戳左边', en: 'Poked on the left' },
+  'companion-anim-deepy-poke-right': { zh: '戳右边', en: 'Poked on the right' },
+  'companion-anim-deepy-tickle': { zh: '被挠痒痒', en: 'Being tickled' },
+  'companion-anim-deepy-drag': { zh: '被拎起来', en: 'Being picked up' },
+  'companion-anim-deepy-swim': { zh: '游来游去', en: 'Swimming around' },
+  'companion-anim-whaleGirl-idle': { zh: '待机眨眼', en: 'Idle blink' },
+  'companion-anim-whaleGirl-idle-look': { zh: '东张西望', en: 'Looking around' },
+  'companion-anim-whaleGirl-idle-spout': { zh: '开心喷水', en: 'Happy spout' },
+  'companion-anim-whaleGirl-thinking': { zh: '思考中', en: 'Thinking' },
+  'companion-anim-whaleGirl-typing': { zh: '敲代码', en: 'Typing code' },
+  'companion-anim-whaleGirl-music': { zh: '戴耳机听歌', en: 'Headphones on' },
+  'companion-anim-whaleGirl-conducting': { zh: '小鲸鱼分身', en: 'Wave of whale pups' },
+  'companion-anim-whaleGirl-building': { zh: '施工中', en: 'Under construction' },
+  'companion-anim-whaleGirl-error': { zh: '出错啦', en: 'Something broke' },
+  'companion-anim-whaleGirl-happy': { zh: '任务完成', en: 'Task done' },
+  'companion-anim-whaleGirl-notification': { zh: '需要你确认', en: 'Needs you' },
+  'companion-anim-whaleGirl-compacting': { zh: '上下文清理', en: 'Cleaning up context' },
+  'companion-anim-whaleGirl-carrying': { zh: '抱书搬运', en: 'Carrying books' },
+  'companion-anim-whaleGirl-sleeping': { zh: '呼呼大睡', en: 'Fast asleep' },
+  'companion-anim-whaleGirl-waking': { zh: '被吵醒', en: 'Waking up' },
+  'companion-anim-whaleGirl-poke-left': { zh: '戳左边', en: 'Poked on the left' },
+  'companion-anim-whaleGirl-poke-right': { zh: '戳右边', en: 'Poked on the right' },
+  'companion-anim-whaleGirl-tickle': { zh: '被挠痒痒', en: 'Being tickled' },
+  'companion-anim-whaleGirl-drag': { zh: '被拎起来', en: 'Being picked up' },
+  'companion-anim-whaleGirl-swim': { zh: '游来游去', en: 'Swimming around' },
+  'companion-anim-whaleGirl-smile-hearts': { zh: '看着微笑冒爱心', en: 'Smiling with hearts' },
+  'companion-anim-whaleGirl-thumbs-up': { zh: '看着举大拇指', en: 'Thumbs up' },
   'companion-now-playing': { zh: '当前动作：{{anim}}', en: 'Now: {{anim}}' },
   'companion-stat-subagents': { zh: '子代理 ×{{n}}', en: 'subagents ×{{n}}' },
   'companion-stat-sessions': { zh: '会话 ×{{n}}', en: 'sessions ×{{n}}' },
@@ -2581,6 +2678,7 @@ const dict = {
   'sugg-panel-id-desc': { zh: '打开该面板', en: 'Open this panel' },
   // /plugin 的子命令提示（补全树；动态实参见 plugin-completions.ts）
   'sugg-plugin-list-desc': { zh: '列出额外插件与实验性功能', en: 'List added plugins and experimental features' },
+  'sugg-plugin-diagnostics-desc': { zh: '输出完整插件诊断报告', en: 'Print the full plugin diagnostics report' },
   'sugg-plugin-info-desc': { zh: '查单个条目或待装 spec', en: 'Describe an installed plugin or an install spec' },
   'sugg-plugin-registries-desc': { zh: '查看安装源', en: 'Show where installations ask' },
   'sugg-plugin-check-desc': { zh: '校验清单，不安装', en: 'Validate a manifest without installing it' },
@@ -2595,7 +2693,7 @@ const dict = {
   'panel-unavailable-hint': { zh: '侧栏需要全屏且内容区 ≥93 列；该面板没有整屏形态', en: 'Sidebar needs fullscreen and ≥93 content columns; this panel has no fullscreen form' },
   // Model / display
   'cmd-desc-activity': { zh: '切换工作状态指示器预设' },
-  'cmd-desc-preset': { zh: '切换 Agent 预设（含梁神模式）' },
+  'cmd-desc-preset': { zh: '切换 Agent 预设' },
   'cmd-desc-theme': { zh: '切换配色主题（auto 跟随系统，或内置/静态 JSON/插件主题）' },
   'cmd-desc-color': { zh: '设置当前会话强调色（输入框边框与会话标签）' },
   'cmd-desc-lang': { zh: '切换界面语言（en / zh）' },
@@ -2610,7 +2708,7 @@ const dict = {
   'cmd-desc-hooks': { zh: '查看 hooks 状态' },
   'cmd-desc-mcp': { zh: '查看 MCP 状态' },
   'cmd-desc-skills': { zh: '列出所有可用技能' },
-  'cmd-desc-plugin': { zh: '插件诊断；`list` 列额外插件与可开启的实验性功能，`info` 查单个条目或待装 spec' },
+  'cmd-desc-plugin': { zh: '打开插件面板管理插件；`list`/`info` 查看条目，`diagnostics` 输出完整诊断' },
   'cmd-desc-update': { zh: '一次性对齐 dsh-tui、dsh 引擎与全局启动器并重启' },
   // Misc
   'cmd-desc-vim': { zh: '切换 vim 模式' },

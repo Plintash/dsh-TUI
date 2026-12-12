@@ -407,7 +407,7 @@ try {
     // PATH probe prove the next launch runs the new engine; the fossil link
     // must not veto the install and make `dsh-tui update` exit non-zero.
     const npmStaleRoot = join(root, 'npm-stale-layout')
-    const npmStaleTui = join(npmStaleRoot, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const npmStaleTui = join(npmStaleRoot, 'profiles', 'dsh-tui', 'node_modules', '@plintash', 'dsh-tui')
     mkdirSync(npmStaleTui, { recursive: true })
     const npmStaleLink = join(npmStaleRoot, 'profiles', 'node_modules', '@deepseek-ai', 'dsh')
     mkdirSync(dirname(npmStaleLink), { recursive: true })

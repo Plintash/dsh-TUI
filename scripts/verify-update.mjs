@@ -155,11 +155,13 @@ function copyUpdateModule(dstDir) {
   mkdirSync(join(dstDir, 'backends', 'shared'), { recursive: true })
   mkdirSync(join(dstDir, 'dsh-adapter'), { recursive: true })
   cpSync(compiledModulePath, join(dstDir, 'update.js'))
+  cpSync(new URL('../lib/types/updateMeta.js', import.meta.url), join(dstDir, 'updateMeta.js'))
   cpSync(new URL('../lib/types/updateProcess.js', import.meta.url), join(dstDir, 'updateProcess.js'))
   cpSync(new URL('../lib/types/windowsInstaller.js', import.meta.url), join(dstDir, 'windowsInstaller.js'))
   // #1844: update.js now imports the neutral engine planner and the host
   // contract constants (package name + peer key, never host modules).
   cpSync(new URL('../lib/types/updateHost.js', import.meta.url), join(dstDir, 'updateHost.js'))
+  cpSync(new URL('../lib/types/dsh-adapter/vite-plus-install.js', import.meta.url), join(dstDir, 'dsh-adapter', 'vite-plus-install.js'))
   cpSync(new URL('../lib/types/dsh-adapter/contract.js', import.meta.url), join(dstDir, 'dsh-adapter', 'contract.js'))
   cpSync(new URL('../lib/types/dsh-adapter/host-contract.js', import.meta.url), join(dstDir, 'dsh-adapter', 'host-contract.js'))
   const packageRoot = dstDir.endsWith(join('lib', 'types')) ? join(dstDir, '..', '..') : join(dstDir, '..')
@@ -168,6 +170,7 @@ function copyUpdateModule(dstDir) {
     cpSync(new URL('../assets/' + name, import.meta.url), join(packageRoot, 'assets', name))
   }
   cpSync(compiledShellQuotePath, join(dstDir, 'utils', 'shellQuote.js'))
+  cpSync(new URL('../lib/types/utils/packageRoot.js', import.meta.url), join(dstDir, 'utils', 'packageRoot.js'))
   cpSync(compiledPathsPath, join(dstDir, 'utils', 'paths.js'))
   cpSync(compiledSessionHistoryPath, join(dstDir, 'sessionHistory.js'))
   // /restart flushes the usage ledger before execve; the mirror must carry it.
@@ -2150,7 +2153,10 @@ check(
     return dir
   }
   try {
-    const posixPrefix = join(hostRoot, 'npm-prefix')
+    // Force a quoted argument on every native platform, including when TMP
+    // itself has no spaces. These are real local paths, not fixed POSIX paths.
+    const posixPrefix = join(hostRoot, 'npm prefix')
+    const quotePosixFixture = value => `'${value.replaceAll("'", "'\\''")}'`
     const posixPkg = makeHost(join(posixPrefix, 'lib', 'node_modules', '@deepseek-ai', 'dsh'))
     const posix = detectHostInstall(posixPkg, {}, 'linux')
     check(
@@ -2219,7 +2225,7 @@ check(
     check('layout: a Windows dsh.cmd directory is not a shim',
       detectHostInstall(shimDirPkg, {}, 'win32').installer === 'unknown')
 
-    const pnpmHome = join(hostRoot, 'pnpm')
+    const pnpmHome = join(hostRoot, 'pnpm owner')
     const pnpmPkg = makeHost(join(pnpmHome, 'global', '5', 'node_modules', '@deepseek-ai', 'dsh'))
     writeFileSync(join(pnpmHome, 'global', '5', 'package.json'), JSON.stringify({ dependencies: { '@deepseek-ai/dsh': '0.2.1-rc.4' } }))
     const pnpm = detectHostInstall(pnpmPkg, {}, 'linux')
@@ -2252,7 +2258,7 @@ check(
     writeFileSync(join(otherGroup, 'package.json'), JSON.stringify({ dependencies: { '@deepseek-ai/dsh': '0.2.1-rc.4' } }))
     const ownedStore = detectHostInstall(
       storePkg,
-      { PATH: `${join(ownerHome, 'bin')}:${dirname(process.execPath)}`, PNPM_HOME: otherHome },
+      { PATH: [join(ownerHome, 'bin'), dirname(process.execPath)].join(process.platform === 'win32' ? ';' : ':'), PNPM_HOME: otherHome },
       'linux',
     )
     check(
@@ -2282,7 +2288,7 @@ check(
     writeFileSync(join(aliasHome, 'bin', 'dsh'), '#!/bin/sh\nexit 0\n')
     const aliasInstall = detectHostInstall(
       storePkg,
-      { PATH: `${join(aliasHome, 'bin')}:${dirname(process.execPath)}` },
+      { PATH: [join(aliasHome, 'bin'), dirname(process.execPath)].join(process.platform === 'win32' ? ';' : ':') },
       'linux',
     )
     check(
@@ -2297,7 +2303,7 @@ check(
     writeFileSync(join(aliasSecond, 'package.json'), JSON.stringify({ dependencies: { '@deepseek-ai/dsh': '0.2.1-rc.4' } }))
     const ambiguousInstall = detectHostInstall(
       storePkg,
-      { PATH: `${join(aliasHome, 'bin')}:${dirname(process.execPath)}` },
+      { PATH: [join(aliasHome, 'bin'), dirname(process.execPath)].join(process.platform === 'win32' ? ';' : ':') },
       'linux',
     )
     check(
@@ -2446,8 +2452,13 @@ check(
     )
     check(
       'host manual commands carry the detected prefix (sudo only when needed)',
-      hostManualCommands('@deepseek-ai/dsh', '0.2.1-rc.5', npmPkg, 'linux')[0] === 'npm install -g --prefix ' + posixPrefix + ' @deepseek-ai/dsh@0.2.1-rc.5',
+      hostManualCommands('@deepseek-ai/dsh', '0.2.1-rc.5', npmPkg, 'linux')[0] === 'npm install -g --prefix ' + quotePosixFixture(posixPrefix) + ' @deepseek-ai/dsh@0.2.1-rc.5',
       JSON.stringify(hostManualCommands('@deepseek-ai/dsh', '0.2.1-rc.5', npmPkg, 'linux')),
+    )
+    check(
+      'host manual commands: a simple POSIX prefix remains unquoted',
+      hostManualCommands('@deepseek-ai/dsh', '0.2.1-rc.5', { ...npmPkg, prefix: '/opt/dsh', writable: true }, 'linux')[0]
+        === 'npm install -g --prefix /opt/dsh @deepseek-ai/dsh@0.2.1-rc.5',
     )
 
     const metacharPosix = hostManualCommands(
@@ -2481,7 +2492,7 @@ check(
     check(
       'host manual commands: pnpm pins the proven owner home, matching the automated command',
       pnpmStep.kind === 'install' && pnpmStep.command.env?.PNPM_HOME === pnpmHome
-        && pnpmManual.includes(`PNPM_HOME=${pnpmHome}`)
+        && pnpmManual.includes(`PNPM_HOME=${quotePosixFixture(pnpmHome)}`)
         && pnpmManual.includes('pnpm add -g @deepseek-ai/dsh@0.2.1-rc.5'),
       pnpmManual,
     )

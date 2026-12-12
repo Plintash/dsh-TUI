@@ -22,8 +22,8 @@
  * POSIX-only：在 Windows 上打印显式 SKIP 行并计入结尾的 SKIPPED 汇总，
  * 不再用整包 skip 冒充通过。
  *
- * 未覆盖（本套件不假装覆盖）：readline 菜单本身的按键交互、fallback 的 TTY
- * 询问、以及救援**启动**后的会话——它们需要真实 PTY；仓库的 PTY 探针
+ * 管道夹具覆盖 fallback 询问的模式复位与退出码。真实终端中的菜单按键交互、
+ * fallback 询问及救援启动后的会话需另用 PTY；仓库的 PTY 探针
  * （scripts/pty-conpty-probe.mjs）依赖 node-pty，node-pty 不是本仓库依赖。
  * 菜单选项 5 与 `safe --rescue` 共用 createRescueProfile/runRescue，因此
  * 门禁与创建逻辑由本套件覆盖，未覆盖的只剩菜单外壳。
@@ -36,7 +36,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import vm from 'node:vm'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const bin = join(root, 'bin', 'dsh-tui.js')
@@ -129,6 +129,7 @@ if (command === '--version') {
   process.exit(Number(process.env.DSH_STUB_PROBE_EXIT ?? 0))
 }
 if (command === '--profile') {
+  if (process.env.DSH_STUB_DIRTY_INPUT === '1') process.stdout.write('\\x1b[?1004h\\x1b[?2004h')
   const signal = process.env.DSH_STUB_PROFILE_SIGNAL
   if (signal !== undefined && signal !== '') {
     process.kill(process.pid, signal)
@@ -155,7 +156,7 @@ if (command === 'plugin') {
   place(join(state, 'cordis.patch.yml'), join(root, 'cordis.patch.yml'))
   place(join(state, 'pnpm-workspace.yaml'), join(root, 'pnpm-workspace.yaml'))
   if (process.env.DSH_STUB_NOOP) process.exit(0)
-  const pkgDir = join(root, 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+  const pkgDir = join(root, 'node_modules', '@plintash', 'dsh-tui')
   mkdirSync(pkgDir, { recursive: true })
   writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({ name: '@plintash/dsh-tui', version: 'stub' }))
   process.exit(0)
@@ -260,7 +261,7 @@ const lastLine = text => text.split('\n').map(l => l.trim()).filter(l => l !== '
 
 // 在指定 home 下预置救援 profile 的脚手架。
 const rescueDirOf = home => join(home, 'profiles', 'dsh-tui-safe')
-const rescuePkgOf = home => join(rescueDirOf(home), 'node_modules', '@deepseek-harness-tui', 'dsh-tui', 'package.json')
+const rescuePkgOf = home => join(rescueDirOf(home), 'node_modules', '@plintash', 'dsh-tui', 'package.json')
 const writeRescueManifest = (home, manifest) => {
   mkdirSync(rescueDirOf(home), { recursive: true })
   writeFileSync(join(rescueDirOf(home), 'package.json'), JSON.stringify(manifest))
@@ -315,11 +316,30 @@ const cleanManifest = {
   const stub = makeStub()
   // profile 已装且与启动器同版：版本核对不产生额外输出，stderr 断言干净。
   const profHome = join(tmp, 'fb-home')
-  const pkgDir = join(profHome, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+  const pkgDir = join(profHome, 'profiles', 'dsh-tui', 'node_modules', '@plintash', 'dsh-tui')
   mkdirSync(pkgDir, { recursive: true })
   writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({ name: PACKAGE, version: ownVersion }))
   // The stub dsh is no host the entry could load: keep DSH on `dsh --profile`.
   const runFb = (env = {}) => run([], { PATH: stub.dir, DSH_STUB_STATE: stub.state, DSH_HOME: profHome, DSH_TUI_NO_DELEGATE: '1', DSH_TUI_HOST_ENTRY: '0', ...env })
+  {
+    // Drive the launcher's real interactive branch over captured pipes. The
+    // child exits with both input modes set; the answer declines recovery.
+    const tty = join(tmp, 'tty.mjs')
+    writeFileSync(tty, "for (const stream of [process.stdin, process.stdout]) Object.defineProperty(stream, 'isTTY', { value: true })\n")
+    const r = spawnSync(process.execPath, ['--import', pathToFileURL(tty).href, bin], {
+      input: 'n\n', encoding: 'utf8', timeout: 10000,
+      env: baseEnv({ PATH: stub.dir, DSH_STUB_STATE: stub.state, DSH_HOME: profHome,
+        DSH_TUI_NO_DELEGATE: '1', DSH_TUI_HOST_ENTRY: '0', DSH_TUI_LANG: 'en',
+        DSH_STUB_DIRTY_INPUT: '1', DSH_STUB_PROFILE_EXIT: '137' }),
+    })
+    const prompt = r.stdout.indexOf('Enter safe mode? [Y/n]')
+    check('fallback: declining the interactive recovery prompt keeps exit 137', prompt >= 0 && r.status === 137)
+    for (const mode of [1004, 2004]) {
+      const enabled = r.stdout.lastIndexOf(`\x1b[?${mode}h`)
+      const disabled = r.stdout.indexOf(`\x1b[?${mode}l`, enabled + 1)
+      check(`fallback: resets input mode ${mode} before asking`, enabled >= 0 && disabled > enabled && disabled < prompt)
+    }
+  }
   {
     const r = runFb()
     // 判「有没有 safe 提示」必须断真正的提示串：沙箱临时目录叫 verify-safe-*，
@@ -881,7 +901,7 @@ const cleanManifest = {
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'package.json'), JSON.stringify(cleanManifest))
   writeFileSync(join(dir, 'cordis.patch.yml'), [...REAL_PATCH_LAYER.split('\n').slice(0, 3), '- id: cool-plugin', '  disabled: true', ''].join('\n'))
-  mkdirSync(join(dir, 'node_modules', '@deepseek-harness-tui', 'dsh-tui'), { recursive: true })
+  mkdirSync(join(dir, 'node_modules', '@plintash', 'dsh-tui'), { recursive: true })
   writeFileSync(rescuePkgOf(home), JSON.stringify({ name: PACKAGE, version: ownVersion }))
   const before = snapshot(home)
   const r = run(['safe', '--rescue'], { PATH: stub.dir, DSH_STUB_STATE: stub.state, DSH_HOME: home })
@@ -900,7 +920,7 @@ const cleanManifest = {
   writeFileSync(join(dir, 'package.json'), JSON.stringify(cleanManifest))
   writeFileSync(join(dir, 'cordis.patch.yml'), REAL_PATCH_LAYER)
   writeFileSync(join(dir, 'pnpm-workspace.yaml'), REAL_WORKSPACE)
-  mkdirSync(join(dir, 'node_modules', '@deepseek-harness-tui', 'dsh-tui'), { recursive: true })
+  mkdirSync(join(dir, 'node_modules', '@plintash', 'dsh-tui'), { recursive: true })
   writeFileSync(rescuePkgOf(home), JSON.stringify({ name: PACKAGE, version: ownVersion }))
   const before = snapshot(home)
   const r = run(['safe', '--rescue'], { PATH: stub.dir, DSH_STUB_STATE: stub.state, DSH_HOME: home })
@@ -917,7 +937,7 @@ const cleanManifest = {
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'package.json'), JSON.stringify(cleanManifest))
   writeFileSync(join(dir, 'cordis.patch.yml'), '[\n]\n')
-  mkdirSync(join(dir, 'node_modules', '@deepseek-harness-tui', 'dsh-tui'), { recursive: true })
+  mkdirSync(join(dir, 'node_modules', '@plintash', 'dsh-tui'), { recursive: true })
   writeFileSync(rescuePkgOf(home), JSON.stringify({ name: PACKAGE, version: ownVersion }))
   const r = run(['safe', '--rescue'], { PATH: stub.dir, DSH_STUB_STATE: stub.state, DSH_HOME: home })
   check('救援: 多行空数组（[] 折行）仍算无补丁层', r.status === 0 && r.stdout.includes('救援 profile 已存在'), `status=${r.status}`)
@@ -1070,7 +1090,7 @@ const cleanManifest = {
 rmSync(tmp, { recursive: true, force: true })
 console.log(
   `\nNOTE: not covered here (needs a real PTY; node-pty is not a repo dependency): ` +
-    `readline menu keystrokes, the TTY fallback prompt, and the rescue session itself.`,
+    `physical terminal input and the rescue session itself. The fallback prompt is checked over pipes.`,
 )
 if (skips > 0) console.log(`SKIPPED: ${skips} (platform-conditioned, listed above)`)
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURES`)

@@ -165,14 +165,14 @@ A complete common override looks like this:
 | `workspace` | unset | Startup workspace target: a local path, `file://` URL, or plugin-provided URI; takes precedence over `cwd` |
 | `effort` | normally `max` in the bundle | Reasoning effort applied to every request (validated against the runtime model's levels; unsupported preferences fall back to a lower offered tier or the model default, with a notice), also shown in the header at startup. Precedence: /settings `effortDefault` (`auto` defers) > the persisted `/effort` choice (`~/.dsh-tui/effort.json`, the level the last session ran on) > this field (deployment default) > the model default |
 | `effortDefault` | unset | Default reasoning effort (`/settings` user layer). On DSH, an explicit value outranks persisted `/effort`; `auto` defers to that choice and `effort`. Claude/Codex apply changes through their own controls and backend preferences; Auto at startup and resumed sessions retain those preferences, and explicitly choosing Auto resets the model default. `/settings` offers the current backend/model's actual effort catalog, including custom IDs. An unsupported saved value remains readable and stored; during loading/failure only Auto is selectable. Explicit changes reach the next request; resuming a session preserves its own effort |
-| `whale` / `whaleIdle` | `true` / `true` | Header whale and welcome-page idle animation |
+| `whale` / `whaleIdle` | `true` / `true` | Turning off header art in `/settings` hides the artwork. The chat title can still animate. `whaleIdle` controls idle animations for the header whale or mascot. To hide the whole header, enable `minimal` below. |
 | `splashFont` | `daily` | Big-text face on the header splash: `daily` rotates by local date (the default), any other value is a face id (`bold` / `square` / `bevel` / `wide` / `dot` / `stencil` / `classic` / `slab`) pinning that one; an unknown value falls back to `daily`. Also editable through `/settings` |
 | `whaleGirl` | `false` | Maid-portrait toggle: For the DeepSeek brand, Companion skins deepy and whaleGirl take the splash art slot; choose whale and enable Maid portrait to show the maid. Claude uses its own artwork; Codex uses its own raster portrait or the maid character-art fallback. Both brands ignore these settings for splash artwork. "Companion skin" is `companion.skin`; when the toggle does apply, the portrait renders the real raster through the terminal image protocols (Kitty/Sixel) and falls back to the character-art maid without them. See the precedence table below |
-| `minimal` | `false` | Minimal UI (极简界面): reduce header decoration and colors. **A display switch only** — a different thing from the kernel's `minimal` agent preset under `preset` below (that one decides which tools the model can use) |
+| `minimal` | `false` | Minimal UI skips the launchpad, hides the entire chat header, and simplifies colors and the footer. The kernel's `minimal` agent preset under `preset` below controls which tools the model can use. |
 | `sidePanel.splitEnabled` | `true` (boolean) | Master switch of the split layout: on, `Ctrl+B` and `/panel` open the side column next to the chat; off, neither splits and `/jobs` & co. keep their full-screen panels. Applies immediately |
 | `sidePanel.open` | `false` (boolean) | Whether a session opens with the sidebar already expanded; off by default, so the upgrade leaves the layout as it was. An in-session `Ctrl+B` / `/panel toggle` is not written back here. Applies immediately |
 | `sidePanel.ratio` | `0.68` (number, 0.1–0.95) | Chat column as a fraction of the content width; while the panel has focus, `+`/`-` nudge it live for the current session (not written back). Applies immediately |
-| `sidePanel.panels` | `*` (`*` or comma-separated text) | `*` (the default) enables every registered panel — the eight built-ins in their default order, then plugin panels in registry order; registering or unregistering a panel never rewrites this value. An explicit comma list enables **exactly** those ids, in PanelBar order: a registered panel it does not name (including one registered later) stays off, shown unchecked in `/settings` and one tick away; a well-formed id nothing claims yet stays in the tab bar as a checked placeholder for a plugin to register later. A malformed entry is refused (the store is tolerant: bad tokens are dropped, and a value with no usable id falls back to `*`). The `⤢` on the right edge of the bar blows the active panel up to full screen (drawn only for panels that declare a fullscreen form). Applies immediately. Temporary plugin panels show their titles and distinct run-local numbers; their toggles affect only this run and are never saved, and a legacy `actN:panel` placeholder never claims a panel — remove it and reselect. A verified Component named `actN` keeps its runtime address and is recorded as `component:actN:panel` only in saved preferences. |
+| `sidePanel.panels` | `*` (`*` or comma-separated text) | `*` (the default) enables every registered panel — the nine built-ins in their default order, then plugin panels in registry order; registering or unregistering a panel never rewrites this value. An explicit comma list enables **exactly** those ids, in PanelBar order: a registered panel it does not name (including one registered later) stays off, shown unchecked in `/settings` and one tick away; a well-formed id nothing claims yet stays in the tab bar as a checked placeholder for a plugin to register later. A malformed entry is refused (the store is tolerant: bad tokens are dropped, and a value with no usable id falls back to `*`). The `⤢` on the right edge of the bar blows the active panel up to full screen (drawn only for panels that declare a fullscreen form). Applies immediately. Temporary plugin panels show their titles and distinct run-local numbers; their toggles affect only this run and are never saved, and a legacy `actN:panel` placeholder never claims a panel — remove it and reselect. A verified Component named `actN` keeps its runtime address and is recorded as `component:actN:panel` only in saved preferences. |
 | `companion.skin` | `deepy` | Skin of the companion-panel pet: `deepy` (default, the deepy whale kit), `whaleGirl` (the whale-girl sticker pack, 22 animations incl. interaction reactions) or `whale` (the splash's layered pixel whale); the panel is enabled by default and can be changed in `sidePanel.panels`. **For the DeepSeek brand it also picks the splash (header) art slot**: while Companion skin is deepy or whaleGirl, that mascot takes the slot (neither the pixel whale nor the maid portrait is drawn) and the Maid-portrait toggle (`whaleGirl`) has no effect; set Companion skin to whale to get the original path back (the pixel whale, or the maid portrait once the toggle is on). Applies immediately; see the precedence table below |
 | `btw.contextTurns` | `4` (number, 1–8) | Completed Q/A pairs a `/btw` follow-up carries; older pairs stay in the thread and panel but are not sent. Applies immediately |
 | `btw.contextBudget` | `24000` (number, 1000–200000) | Character budget for the recent Q/A pairs a `/btw` follow-up carries; the oldest pairs drop first. Applies immediately |
@@ -268,7 +268,7 @@ preset registry: `@deepseek-ai/dsh-agent-preset-registry` on 0.1.7, or
 | `ptc` (0.1.2) / `code` (legacy 0.1.1) | PTC | Standard plus the PTC SDK presentation for composing operations in TypeScript; both names resolve compatibly across versions |
 | `minimal` | Minimal | Kernel agent preset: a single persistent-shell tool (bash on POSIX, pwsh on Windows), with no compaction, no plan mode and no runtime context. `str_replace_editor` has been opt-in since 0.1.3-alpha.2, so this preset does not include it. The cost is stated up front: no compaction and no tool-result pruning (a long session can hit the context limit, oversized tool output stays in full), and `/compact` plus the questionnaire are unavailable — Help and `/` completion mark the entry, and entering/resuming the preset says so once |
 | `cordis` | Creation | Standard plus runtime inspection and plugin-experimentation tools |
-| `liangshen` | Liangshen mode | Minimal's minimal tool surface first for root and delegated agents, the full catalog after the first tool call, and a fresh anchor after compaction |
+| `liangshen` | Liangshen mode (deprecated, removed in 0.22.0) | Minimal's minimal tool surface first for root and delegated agents, the full catalog after the first tool call, and a fresh anchor after compaction |
 
 > ⚠️ Do not confuse the 「极简模式」 (Minimal) preset here with `/settings → Appearance → 极简界面`
 > (Minimal UI, config key `dsh-tui.minimal`): the preset is a **kernel agent preset** and changes
@@ -283,8 +283,13 @@ preset registry: `@deepseek-ai/dsh-agent-preset-registry` on 0.1.7, or
   `preset.yml` on older hosts).
 - Under the `en` UI language (`/lang en`), the built-in presets show localized
   English names and descriptions.
-- Built-in presets: `standard` / `minimal` / `ptc` (legacy `code`) / `cordis` / `liangshen`;
-  custom presets are shown as-is.
+- Built-in presets: `standard` / `minimal` / `ptc` (legacy `code`) / `cordis`;
+  `liangshen` still ships but is deprecated and will be removed in 0.22.0.
+  Custom presets are shown as-is.
+- Once the roster no longer supplies `liangshen`, a stored preference,
+  `DSH_TUI_PRESET` and old session logs all resolve to `standard` (an exact
+  roster hit still wins, so 0.21 behavior is unchanged); session logs are
+  never rewritten.
 - A blank session can switch in place. Once a conversation has started, the
   official blank-only rule stores the choice as the new default for `/new` or
   the next launch.
@@ -302,6 +307,22 @@ preset registry: `@deepseek-ai/dsh-agent-preset-registry` on 0.1.7, or
   does not overwrite it with the current default.
 
 ### Liangshen mode
+
+> ⚠️ **Deprecation notice**: Liangshen mode (`liangshen`) is deprecated as of
+> 0.21.0 and will be **removed in 0.22.0**. Use `standard` (full catalog) or
+> `minimal` (less context) for new sessions; once the roster no longer supplies
+> it, a stored preference, `DSH_TUI_PRESET` and old session logs all resolve to
+> `standard` without rewriting the logs. To keep using it, copy
+> `presets/liangshen/` outside the package before 0.22.0: on 0.1.7+ hosts,
+> declare `@deepseek-ai/dsh-agent-preset` in your profile pointing to the copied
+> `agent.cordis.yml` (see "Custom presets" below; a new id is recommended since
+> reusing `liangshen` still shows the 0.21 deprecation notice); on legacy
+> directory-discovery hosts (`< 0.1.7`), place it under
+> `~/.dsh/.agent-presets/<your-name>/` (the directory name is the preset id; the
+> marker file can be removed, and legacy managed copies are planned to back up
+> under `~/.dsh/.dsh-tui-retired-presets/` during the 0.22.0 upgrade). The
+> removal is verifiable: with `package.json` at 0.22.0 and `liangshen` still
+> registered in the package, `pnpm verify:preset-deprecation` fails.
 
 - Liangshen mode ships with dsh-tui. On 0.1.7 it registers with the official
   registry; an existing profile declaration with the same id takes precedence.
@@ -572,6 +593,19 @@ unstartable callback listeners fail sign-in clearly without affecting the
 other pi-ai OAuth routes.
 
 ## Composition constraints
+
+For a TUI-only profile, configure the existing settings row in its `cordis.patch.yml` to allow selected models for subagents. Use the provider and model IDs from your own configuration:
+
+```yaml
+- id: dsh-tui-subagent-model-selection-settings
+  config:
+    enabled: true
+    allowedModels:
+      - provider: deepseek-official
+        model: deepseek-flash
+```
+
+In the same Host service scope, a profile can also insert the official `subagent-model-selection-settings` row. While that row is enabled, it supplies the settings. Removing it, or setting its `disabled` condition to true, restores the current configuration of the scoped row. The host records the policy when an agent is created and preserves a policy already recorded in a session.
 
 - `user-interaction` normally comes from `dsh-base`. The plugin creates a
   fallback in a bare composition, but the profile patch must not insert a
